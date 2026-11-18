@@ -1,18 +1,19 @@
 <template>
-  <v-card>
-    <v-tabs v-model="tab">
+  <v-card flat outlined>
+    <v-tabs v-model="tab" class="reports-tabs">
       <v-tab>Сделки</v-tab>
       <v-tab>Отчет по структуре комисс</v-tab>
       <v-tab>Отчет по комисс. по сборам</v-tab>
     </v-tabs>
+    <v-divider />
     <v-tabs-items v-model="tab">
-      <v-tab-item>
+      <v-tab-item class="reports-pane">
         <deal-reports />
       </v-tab-item>
-      <v-tab-item>
+      <v-tab-item class="reports-pane">
         <commission-report />
       </v-tab-item>
-      <v-tab-item>
+      <v-tab-item class="reports-pane">
         <commission-report-detail />
       </v-tab-item>
     </v-tabs-items>
@@ -31,5 +32,4 @@ export default {
 };
 </script>
 
-<style>
-</style>
+<style src="../../assets/admin-ui.css"></style>

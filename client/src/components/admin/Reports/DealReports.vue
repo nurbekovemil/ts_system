@@ -1,201 +1,162 @@
 <template>
-  <v-card elevation="1">
-    <v-row class="mt-2 ma-2">
-      <v-col cols="12" md="2">
-        <v-text-field
-          v-model="date_from"
-          label="Период с"
-          type="date"
-          outlined
-          dense
-          hide-details
-        ></v-text-field>
-      </v-col>
-      <v-col cols="12" md="2">
-        <v-text-field
-          v-model="date_to"
-          label="По"
-          type="date"
-          outlined
-          dense
-          hide-details
-        ></v-text-field>
-      </v-col>
-      <v-col cols="12" md="4">
-        <v-text-field
-          v-model="search_name"
-          placeholder="Наименование участника"
-          dense
-          :disabled="!is_members"
-          outlined
-          :filled="!is_members"
-          hide-details
-          clear-icon="mdi-close-circle-outline"
-        ></v-text-field>
-      </v-col>
-      <v-col cols="12" md="2" class="d-flex align-center">
-        <v-checkbox
-          class="mt-0 pt-0"
-          hide-details
-          v-model="is_members"
-          label="Участники"
-        ></v-checkbox>
-      </v-col>
-      <v-col cols="12" md="2" class="d-flex align-center">
-        <v-spacer />
-        <v-btn
-          elevation="0"
-          color="#78C3CC"
-          class="mr-2"
-          dark
-          small
-          @click="getDealReports"
-        >
-          <v-icon left>mdi-filter</v-icon>
-          Применить</v-btn
-        >
-        <v-btn elevation="0" color="#78C3CC" dark small @click="print">
-        <v-icon left>mdi-printer</v-icon>
-        Печать</v-btn
-      >
-      </v-col>
-    </v-row>
-    <v-card-text>
+  <div>
+    <report-toolbar
+      :date-from.sync="date_from"
+      :date-to.sync="date_to"
+      :period="period"
+      :periods="periods"
+      :kpis="kpis"
+      @update:period="onPeriodChange"
+      @apply="fetchReport"
+      @print="printReport('reportList')"
+    >
+      <template #extra>
+        <v-col cols="12" md="4">
+          <v-text-field
+            v-model="search_name"
+            placeholder="Наименование участника"
+            prepend-inner-icon="mdi-magnify"
+            dense
+            outlined
+            clearable
+            hide-details
+            :disabled="!is_members"
+            @keyup.enter="fetchReport"
+          ></v-text-field>
+        </v-col>
+        <v-col cols="12" md="3" class="d-flex align-center">
+          <v-checkbox
+            class="mt-0 pt-0"
+            hide-details
+            v-model="is_members"
+            label="Показать участников"
+          ></v-checkbox>
+        </v-col>
+      </template>
+    </report-toolbar>
+
+    <v-card class="rpt-card" outlined>
       <div id="reportList">
-        <v-simple-table>
+        <v-simple-table class="table rpt-table">
           <template v-slot:default>
             <thead>
               <tr>
-                <th class="text-left">№ сделки</th>
-                <th class="text-left">Дата заключения</th>
+                <th class="text-left" width="7%">№ сделки</th>
+                <th class="text-left" width="9%">Дата</th>
                 <th class="text-left">Товар</th>
-                <th class="text-left">Код ТНВД</th>
+                <th class="text-left" width="9%">Код ТНВЭД</th>
                 <template v-if="is_members">
-                  <th class="text-left">Продавец</th>
-                  <th class="text-left">Покупатель</th>
+                  <th class="text-left" width="13%">Продавец</th>
+                  <th class="text-left" width="13%">Покупатель</th>
                 </template>
-                <th class="text-left">Кол-во Товара</th>
-                <th class="text-left">Ед. Измерения</th>
-                <th class="text-left" width="15%">Цена</th>
-                <th class="text-left" width="20%">Сумма сделки</th>
+                <th class="text-right" width="8%">Кол-во</th>
+                <th class="text-left" width="5%">Ед.</th>
+                <th class="text-right" width="9%">Цена, сом</th>
+                <th class="text-right" width="12%">Сумма сделки, сом</th>
               </tr>
             </thead>
-            <tbody>
-              <template v-if="deals.length > 0">
-                <tr v-for="deal in deals" :key="deal.id">
-                  <td>{{ deal.id }}</td>
-                  <td>{{ deal.created_at }}</td>
-                  <td>{{ deal.prod_title }}</td>
-                  <td>{{ deal.code_tnved }}</td>
-                  <template v-if="is_members">
-                    <td
-                      :class="
-                        search_name == deal.user_from_name && 'green--text'
-                      "
-                    >
-                      {{ deal.user_from_name }}
-                    </td>
-                    <td
-                      :class="search_name == deal.user_to_name && 'green--text'"
-                    >
-                      {{ deal.user_to_name }}
-                    </td>
-                  </template>
-                  <td>{{ deal.amount }}</td>
-                  <td>{{ deal.prod_weight }}</td>
-                  <td>
-                    {{ validPrice(deal.price) }}
-                    {{ deal.symbol }}
+            <tbody v-if="deals.length > 0">
+              <tr v-for="deal in deals" :key="deal.id">
+                <td>{{ deal.id }}</td>
+                <td>{{ deal.created_at }}</td>
+                <td>{{ deal.prod_title }}</td>
+                <td>{{ deal.code_tnved }}</td>
+                <template v-if="is_members">
+                  <td :class="isSearched(deal.user_from_name) && 'rpt-match'">
+                    {{ deal.user_from_name }}
                   </td>
-                  <td>
-                    {{ validPrice(deal.cost) }}
-                    {{ deal.symbol }}
+                  <td :class="isSearched(deal.user_to_name) && 'rpt-match'">
+                    {{ deal.user_to_name }}
                   </td>
-                </tr>
-                <tr class="grey lighten-2">
-                  <td colspan="4">
-                    <b>Итого</b>
-                  </td>
-                  <template v-if="is_members">
-                    <td colspan="2"></td>
-                  </template>
-                  <td>{{ dealResults("amount") }}</td>
-                  <td></td>
-                  <td>{{ dealResults("price") }}</td>
-                  <td>{{ dealResults("cost") }}</td>
-                </tr>
-              </template>
-              <template v-else>
-                <td colspan="10" class="text-center py-2 text--disabled">
-                  Не найдено!
+                </template>
+                <td class="text-right num">{{ validPrice(deal.amount) }}</td>
+                <td>{{ deal.prod_weight }}</td>
+                <td class="text-right num">{{ validPrice(deal.price) }}</td>
+                <td class="text-right num">{{ validPrice(deal.cost) }}</td>
+              </tr>
+              <tr class="rpt-total">
+                <td :colspan="is_members ? 6 : 4">Итого за период</td>
+                <td class="text-right num">
+                  <template v-if="singleUnit">{{
+                    validPrice(sumBy(deals, "amount"))
+                  }}</template>
                 </td>
-              </template>
+                <td>{{ singleUnit || "" }}</td>
+                <td></td>
+                <td class="text-right num">
+                  {{ validPrice(sumBy(deals, "cost")) }}
+                </td>
+              </tr>
+            </tbody>
+            <tbody v-else>
+              <tr>
+                <td
+                  :colspan="is_members ? 10 : 8"
+                  class="text-center py-4 text--disabled"
+                >
+                  За выбранный период сделок нет
+                </td>
+              </tr>
             </tbody>
           </template>
         </v-simple-table>
       </div>
-    </v-card-text>
-    <v-card-actions>
-      <!-- <v-spacer />
-      <v-btn elevation="0" color="#78C3CC" dark small @click="print">
-        <v-icon left>mdi-printer</v-icon>
-        Печать</v-btn
-      > -->
-    </v-card-actions>
-  </v-card>
+    </v-card>
+  </div>
 </template>
 
 <script>
 import { mapState, mapActions } from "vuex";
+import reportMixin from "./reportMixin";
+import ReportToolbar from "./ReportToolbar.vue";
+
 export default {
+  mixins: [reportMixin],
+  components: { ReportToolbar },
   data: () => ({
-    date_from: "",
-    date_to: "",
     search_name: "",
-    tab: 1,
     is_members: false,
   }),
   computed: {
     ...mapState("report", ["deals"]),
+    // Количество суммируем, только если у всех сделок одна единица измерения
+    singleUnit() {
+      const units = new Set(this.deals.map((d) => d.prod_weight));
+      return units.size === 1 ? [...units][0] : null;
+    },
+    kpis() {
+      const volume = this.sumBy(this.deals, "cost");
+      const count = this.deals.length;
+      const members = new Set();
+      this.deals.forEach((d) => {
+        members.add(d.user_from_name);
+        members.add(d.user_to_name);
+      });
+      return [
+        { label: "Объём сделок, сом", value: this.validPrice(volume) },
+        { label: "Сделок", value: this.formatInt(count) },
+        {
+          label: "Средняя сумма сделки, сом",
+          value: this.validPrice(count ? volume / count : 0),
+        },
+        { label: "Участников", value: this.formatInt(members.size) },
+      ];
+    },
   },
   methods: {
     ...mapActions("report", ["GET_DEAL_REPORTS"]),
-    getDealReports() {
+    fetchReport() {
       this.GET_DEAL_REPORTS({
-        search_name: this.search_name,
+        search_name: this.search_name || "",
         date_from: this.date_from,
         date_to: this.date_to,
         is_members: this.is_members,
       });
     },
-    validPrice(number) {
-      return new Intl.NumberFormat("ru", { style: "decimal",  minimumFractionDigits: 2, 
-  maximumFractionDigits: 2  }).format(number);
-    },
-    dealResults(field) {
-      let total = this.deals.reduce(
-        (counter, deal) => (counter += parseInt(deal[field])),
-        0
-      );
-      return this.validPrice(total);
-    },
-    async print() {
-      const cssOptions = {
-        styles: ["../../Print.css"],
-      };
-      await this.$htmlToPaper("reportList", cssOptions);
-    },
-  },
-  mounted() {
-    this.getDealReports();
-  },
-  watch: {
-    length(val) {
-      this.tab = val - 1;
+    isSearched(name) {
+      const q = (this.search_name || "").trim().toLowerCase();
+      return q !== "" && (name || "").toLowerCase().includes(q);
     },
   },
 };
 </script>
-
-<style>
-</style>

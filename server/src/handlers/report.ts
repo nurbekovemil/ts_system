@@ -7,12 +7,40 @@ class ReportHandlers {
   async getDealReports({ search_name, date_from, date_to, is_members }) {
     const client = await this.db.connect();
     try {
+      // Продавец/покупатель определяются по типу заявки order_from
+      // (1 — заявка на продажу, 2 — заявка на покупку), а не по d.user_from.
+      const params: any[] = [];
+      const conditions: string[] = [];
+      if (date_from) {
+        params.push(`${date_from} 00:00:00`);
+        conditions.push(`d.created_at >= $${params.length}`);
+      }
+      if (date_to) {
+        params.push(`${date_to} 23:59:59`);
+        conditions.push(`d.created_at <= $${params.length}`);
+      }
+      if (is_members && search_name && search_name.trim() != "") {
+        params.push(`%${search_name.trim()}%`);
+        const p = `$${params.length}`;
+        conditions.push(`(
+          u_f.username ilike ${p} or u_t.username ilike ${p}
+          or u_f.info::json#>>'{0,items,1,value}' ilike ${p}
+          or u_t.info::json#>>'{0,items,1,value}' ilike ${p}
+        )`);
+      }
+
       let queryString = `
         select
         d.id,
         to_char(d.created_at, 'DD.MM.YYYY') as created_at,
-        u_f.username as user_from_name,
-        u_t.username as user_to_name,
+        case when o.order_type = 1
+          then coalesce(u_f.info::json#>>'{0,items,1,value}', u_f.username)
+          else coalesce(u_t.info::json#>>'{0,items,1,value}', u_t.username)
+        end as user_from_name,
+        case when o.order_type = 1
+          then coalesce(u_t.info::json#>>'{0,items,1,value}', u_t.username)
+          else coalesce(u_f.info::json#>>'{0,items,1,value}', u_f.username)
+        end as user_to_name,
         o.title as prod_title,
         o.price,
         o.amount,
@@ -25,19 +53,12 @@ class ReportHandlers {
         inner join users u_f on d.user_from = u_f.id
         inner join users u_t on d.user_to = u_t.id
         inner join order_weights o_w on o_w.id = o.weight
-        inner join order_currencies o_c on o_c.id = o.currency 
+        inner join order_currencies o_c on o_c.id = o.currency
         where d.status in(5,2,6)
-        ${date_from ? ` and d.created_at >= '${date_from} 00:00:00'` : ""}
-        ${date_to ? ` and d.created_at <= '${date_to} 23:59:59'` : ""}
-        ${
-          search_name.trim() != "" && is_members
-            ? ` and u_f.username like '%${search_name}%' or u_t.username like '%${search_name}%'`
-            : ""
-        }
+        ${conditions.map((c) => ` and ${c}`).join("")}
         order by d.created_at desc
         `;
-        console.log('getDealReports querystring: ', queryString)
-      const { rows } = await client.query(queryString);
+      const { rows } = await client.query(queryString, params);
       return rows;
     } catch (error) {
       return error;
@@ -60,9 +81,34 @@ class ReportHandlers {
       // where o.user_id = u.id and d.status in (5, 2) and u.role = 2 ${dateQuery}
       // group by u.id
 
+      const params: any[] = [];
+      const conditions: string[] = [];
+      if (date_from) {
+        params.push(`${date_from} 00:00:00`);
+        conditions.push(`d.created_at >= $${params.length}`);
+      }
+      if (date_to) {
+        params.push(`${date_to} 23:59:59`);
+        conditions.push(`d.created_at <= $${params.length}`);
+      }
+      const where = `d.status in (5, 2, 6) ${conditions
+        .map((c) => ` and ${c}`)
+        .join("")}`;
+
+      // total_volume / total_deals — по уникальным сделкам за период
+      // (одна сделка есть и у продавца, и у покупателя).
       let queryString = `
+      with totals as (
+        select coalesce(sum(o.cost), 0) as total_volume, count(*) as total_deals
+        from deals d
+        inner join orders o on o.id = d.order_from
+        where ${where}
+      )
       select
+      u.id,
       u.info :: json #>>'{0,items,1,value}' as username,
+      (select total_volume from totals) as total_volume,
+      (select total_deals from totals) as total_deals,
       sum(o.cost) as costs,
       case 
 	  	when round(sum((o.cost * 0.05) / 100)/ 2, 2) >= '50000' then '50000' 
@@ -73,20 +119,11 @@ class ReportHandlers {
       from users u
       inner join deals d on d.user_from = u.id or d.user_to = u.id
       inner join orders o on o.id = d.order_from
-      where d.status in (5, 2, 6) and u.role = 2 
-        ${
-          date_from && date_from == date_to
-            ? ` and d.created_at >='${date_from} 00:00:00' `
-            : date_from
-            ? ` and d.created_at >= '${date_from} 00:00:00' and d.created_at < '${date_to} 23:59:59' `
-            : date_to
-            ? ` and d.created_at <= '${date_to} 23:59:59' `
-            : " "
-        }
+      where ${where} and u.role = 2
       group by u.id
+      order by costs desc
       `;
-      console.log('getCommissionReport querystring: ',queryString)
-      const { rows } = await client.query(queryString);
+      const { rows } = await client.query(queryString, params);
       return rows;
     } catch (error) {
       return error;
@@ -98,13 +135,30 @@ class ReportHandlers {
   async getCommissionReportDetail({ date_from, date_to }) {
     const client = await this.db.connect();
     try {
+      const params: any[] = [];
+      const conditions: string[] = [];
+      if (date_from) {
+        params.push(`${date_from} 00:00:00`);
+        conditions.push(`d.created_at >= $${params.length}`);
+      }
+      if (date_to) {
+        params.push(`${date_to} 23:59:59`);
+        conditions.push(`d.created_at <= $${params.length}`);
+      }
+
       let queryString = `
       select
       u.id,
       u.info :: json #>>'{0,items,1,value}' as username,
 	    jsonb_agg(
         distinct jsonb_build_object(
-              'id', o.id, 
+              'id', d.id,
+        'deal_id', d.id,
+        'role', case
+          when (o.order_type = 1 and d.user_from = u.id)
+            or (o.order_type = 2 and d.user_to = u.id) then 'seller'
+          else 'buyer'
+        end,
         'title', o.title,
         'cost', o.cost,
         'price', o.price,
@@ -122,15 +176,11 @@ class ReportHandlers {
       inner join deals d on d.user_from = u.id or d.user_to = u.id
       inner join orders o on o.id = d.order_from
       where d.status in (5, 2, 6) and u.role = 2
-        ${
-          date_from && date_from == date_to ? ` and d.created_at >='${date_from}' `
-            : date_from ? ` and d.created_at >= '${date_from}' and d.created_at <= '${date_to}' ` : date_to
-            ? ` and d.created_at <= '${date_to}' ` : " "
-        }
+        ${conditions.map((c) => ` and ${c}`).join("")}
       group by u.id
+      order by username
       `;
-      console.log('getCommissionReportDetail querystring: ',queryString)
-      const { rows } = await client.query(queryString);
+      const { rows } = await client.query(queryString, params);
       return rows;
     } catch (error) {
       return error;

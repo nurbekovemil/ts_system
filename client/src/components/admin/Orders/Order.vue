@@ -1,135 +1,115 @@
 <template>
-  <v-card class="mt-5 px-md-2" width="100%" elevation="0">
-    <v-row>
-      <v-col class="pt-0">
-        <!-- Название товара -->
-        <v-card-title>{{ order.title }}</v-card-title>
-        <!-- Название страницы -->
-        <template v-if="order.own">
-          <v-card-subtitle class="pb-0 primary--text">
-            Ваша •
-            {{
-              order.status == 8 ? order.status_title : order.order_type_title
-            }}
-          </v-card-subtitle>
-        </template>
+  <v-card v-if="order" class="order-page" width="100%" elevation="0">
+    <!-- Шапка: название, тип, статус -->
+    <div class="order-head">
+      <div class="order-head__title">
+        <h2>{{ order.title }}</h2>
+        <span class="order-chip">{{ order.order_type_title }}</span>
+        <span
+          v-if="order.status_title"
+          :class="['rpt-status', `rpt-status--${order.status}`]"
+          >{{ order.status_title }}</span
+        >
+        <span v-if="order.own" class="order-chip order-chip--own">Ваша заявка</span>
+      </div>
+      <div class="order-head__meta">
+        <span v-if="order.id">№{{ order.id }} · </span>создана
+        {{ formatDate(order.created_at) }}
+        <template v-if="showSeller"> · {{ order.company }}</template>
+      </div>
+    </div>
 
-        <template v-else>
-          <v-card-subtitle class="pb-0">
-            {{
-              order.status == 8 ? order.status_title : order.order_type_title
-            }}
-          </v-card-subtitle>
-        </template>
-        <v-card-subtitle class="text-caption py-0">
-          Создано
-          {{ order.created_at }}
-        </v-card-subtitle>
+    <!-- Модерация и действия -->
+    <tools v-if="!$route.meta.hideOrderTools" class="mb-6" />
+
+    <!-- Ключевые цифры -->
+    <v-row class="rpt-kpis">
+      <v-col cols="12" sm="4">
+        <div class="rpt-kpi">
+          <div class="rpt-kpi__label">Цена за {{ order.weight || "ед." }}</div>
+          <div class="rpt-kpi__value">
+            {{ money(order.price) }} {{ order.currency_symbol }}
+          </div>
+        </div>
+      </v-col>
+      <v-col cols="12" sm="4">
+        <div class="rpt-kpi">
+          <div class="rpt-kpi__label">Количество</div>
+          <div class="rpt-kpi__value">
+            {{ amount(order.amount) }} {{ order.weight }}
+          </div>
+        </div>
+      </v-col>
+      <v-col cols="12" sm="4">
+        <div class="rpt-kpi">
+          <div class="rpt-kpi__label">Стоимость</div>
+          <div class="rpt-kpi__value">
+            {{ money(order.cost) }} {{ order.currency_symbol }}
+          </div>
+        </div>
       </v-col>
     </v-row>
-    <v-row class="ma-md-2 d-flex" style="align-items: center">
-      <v-col md="4" v-if="order.status != 8">
-        <v-card>
+
+    <!-- Условия и фото -->
+    <v-row class="order-info">
+      <v-col cols="12" :md="order.status != 8 ? 7 : 12">
+        <v-card outlined class="rpt-card order-box">
+          <div class="order-box__title">Условия</div>
+          <div class="order-kv">
+            <div class="order-kv__k">Доставка</div>
+            <div>{{ order.delivery || "—" }}</div>
+            <div class="order-kv__k">Оплата</div>
+            <div>{{ order.payment || "—" }}</div>
+            <div class="order-kv__k">Тип аукциона</div>
+            <div>
+              {{ order.is_auction ? "Стандартный" : "Двойной встречный" }}
+            </div>
+            <div class="order-kv__k">Период торгов</div>
+            <div>
+              {{ formatDate(order.auction_date_start) }} —
+              {{ formatDate(order.auction_date_end) }}
+              <span v-if="!isWholeDay" class="text--secondary">
+                · {{ shortTime(order.auction_time_start) }}–{{
+                  shortTime(order.auction_time_end)
+                }}</span
+              >
+              <span
+                v-if="order.auction"
+                class="rpt-status rpt-status--2 ml-2"
+                >Идут торги</span
+              >
+            </div>
+          </div>
+        </v-card>
+      </v-col>
+      <v-col v-if="order.status != 8" cols="12" md="5">
+        <v-card outlined class="rpt-card order-box">
+          <div class="order-box__title">Фото</div>
           <v-carousel
+            v-if="images.length"
             cycle
             data-fancybox
             show-arrows-on-hover
             hide-delimiters
-            style="height: 300px"
+            height="220"
           >
             <v-carousel-item
-              v-for="(img, i) in order.images"
+              v-for="(img, i) in images"
               :key="i"
-              :src="
-                img != null
-                  ? `${url_api}/${img.path}`
-                  : `${url_api}/static/images/default.png`
-              "
-              style="box-sizing: border-box"
+              :src="`${url_api}/${img.path}`"
             />
           </v-carousel>
+          <div v-else class="order-noimg">
+            <v-icon color="grey lighten-1">mdi-image-off-outline</v-icon>
+            Фото не добавлены
+          </div>
         </v-card>
       </v-col>
-      <v-col>
-        <!-- Детали товара -->
-        <v-simple-table>
-          <template class="hhh">
-            <tbody>
-              <tr class="text-caption">
-                <td class="text-h6">Цена</td>
-                <td class="text-h6 font-weight-bold">
-                  {{ order.price }} {{ order.currency_symbol }}
-                </td>
-              </tr>
-              <tr class="text-caption">
-                <td class="grey--text">
-                  {{ $t(`admin.order.order_view.amount`) }}:
-                </td>
-                <td>{{ order.amount }} / {{ order.weight }}</td>
-              </tr>
-              <tr class="text-caption">
-                <td class="grey--text">
-                  {{ $t(`admin.order.order_view.cost`) }}:
-                </td>
-                <td>{{ order.cost }} {{ order.currency_symbol }}</td>
-              </tr>
-              <tr class="text-caption">
-                <td class="grey--text">
-                  {{ $t(`admin.order.order_view.delivery`) }}:
-                </td>
-                <td>{{ order.delivery }}</td>
-              </tr>
-              <tr class="text-caption">
-                <td class="grey--text">
-                  {{ $t(`admin.order.order_view.payment`) }}:
-                </td>
-                <td>{{ order.payment }}</td>
-              </tr>
-              <!-- <tr class="text-caption">
-                <td class="grey--text">
-                  {{ $t(`admin.order.order_view.cd`) }}:
-                </td>
-                <td>{{ order.cd ? "Да" : "Нет" }}</td>
-              </tr> -->
-              <tr class="text-caption">
-                <td class="grey--text">
-                  Дата начала и завершения
-                  {{
-                    order.is_auction
-                      ? "стандартного аукциона"
-                      : "встречного аукциона"
-                  }}
-                </td>
-                <td :class="order.auction ? 'green--text' : 'warning--text'">
-                  {{ order.auction_date_start }} /
-                  {{ order.auction_date_end }}
-                </td>
-              </tr>
-              <tr class="text-caption">
-                <td class="grey--text">
-                  Время начала и завершения
-                  {{
-                    order.is_auction
-                      ? "стандартного аукциона"
-                      : "встречного аукциона"
-                  }}
-                </td>
-                <td :class="order.auction ? 'green--text' : 'warning--text'">
-                  {{ order.auction_time_start }} /
-                  {{ order.auction_time_end }}
-                </td>
-              </tr>
-              <v-col v-if="!$route.meta.hideOrderTools">
-                <tools />
-              </v-col>
-            </tbody>
-          </template>
-        </v-simple-table>
-      </v-col>
     </v-row>
-    <v-row>
+
+    <v-row class="mt-2">
       <v-col v-if="order.status != 8">
-        <v-tabs v-model="tab" left fixed-tabs>
+        <v-tabs v-model="tab" class="order-tabs">
           <v-tab v-for="item in itemsTab" :key="item">
             {{ item }}
           </v-tab>
@@ -243,6 +223,7 @@
 import OfferHistory from "../Deals/OfferHistory.vue";
 import Offer from "./Offer.vue";
 import Tools from "./Tools.vue";
+import { mapState } from "vuex";
 export default {
   props: ["order"],
   data: () => ({
@@ -255,16 +236,125 @@ export default {
     ],
   }),
   computed: {
+    ...mapState("user", ["user"]),
     breakpoint() {
       return this.$vuetify.breakpoint.name;
+    },
+    // Продавца показываем только администратору и владельцу заявки
+    showSeller() {
+      const isAdmin = this.user && this.user.role === "ADMIN";
+      return !!this.order.company && (isAdmin || this.order.own);
+    },
+    images() {
+      return (this.order.images || []).filter((img) => img && img.path);
+    },
+    isWholeDay() {
+      const s = this.shortTime(this.order.auction_time_start);
+      const e = this.shortTime(this.order.auction_time_end);
+      return !s || !e || (s === "00:00" && e >= "23:59");
+    },
+  },
+  methods: {
+    money(v) {
+      return new Intl.NumberFormat("ru", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(Number(v) || 0);
+    },
+    amount(v) {
+      return new Intl.NumberFormat("ru", { maximumFractionDigits: 2 }).format(
+        Number(v) || 0
+      );
+    },
+    formatDate(v) {
+      if (!v) return "—";
+      const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? `${m[3]}.${m[2]}.${m[1]}` : v;
+    },
+    shortTime(v) {
+      return v ? String(v).slice(0, 5) : "";
     },
   },
   components: { Tools, Offer, OfferHistory },
 };
 </script>
 
+<style src="../../../assets/admin-ui.css"></style>
 <style>
 div[class="v-slide-group__prev v-slide-group__prev--disabled"] {
   display: none !important;
+}
+.order-page {
+  padding: 8px 4px;
+}
+.order-head {
+  margin-bottom: 20px;
+}
+.order-head__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.order-head__title h2 {
+  font-size: 22px;
+  font-weight: 500;
+  margin: 0;
+}
+.order-head__meta {
+  margin-top: 4px;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.55);
+}
+.order-chip {
+  font-size: 12px;
+  padding: 2px 10px;
+  border-radius: 10px;
+  background: #f1f3f4;
+  color: rgba(0, 0, 0, 0.65);
+}
+.order-chip--own {
+  background: #e0f5f7;
+  color: #1f7a85;
+}
+.order-box {
+  padding: 16px 20px;
+  height: 100%;
+}
+.order-box__title {
+  font-weight: 500;
+  font-size: 15px;
+  margin-bottom: 10px;
+}
+.order-kv {
+  display: grid;
+  grid-template-columns: minmax(120px, 35%) 1fr;
+  font-size: 14px;
+}
+.order-kv > div {
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+}
+.order-kv > div:nth-last-child(-n + 2) {
+  border-bottom: none;
+}
+.order-kv__k {
+  color: rgba(0, 0, 0, 0.55);
+}
+.order-noimg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 120px;
+  border: 1px dashed rgba(0, 0, 0, 0.2);
+  border-radius: 8px;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+}
+.order-tabs .v-tab {
+  text-transform: none;
+  letter-spacing: 0.2px;
+  font-size: 14px;
 }
 </style>

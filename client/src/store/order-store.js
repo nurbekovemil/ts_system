@@ -269,26 +269,7 @@ export default {
               },
               col: "6",
             },
-            {
-              field: "auction_time_start",
-              title: "Время начало",
-              value: "",
-              type: "auction_time",
-              valid: {
-                required: true,
-              },
-              col: "6",
-            },
-            {
-              field: "auction_time_end",
-              title: "Время завершение",
-              value: "",
-              type: "auction_time",
-              valid: {
-                required: true,
-              },
-              col: "6",
-            },
+            // Время торгов не задаётся при создании: сервер ставит 00:00–23:59
           ],
         },
         {
@@ -662,24 +643,7 @@ export default {
             required: true,
           },
         },
-        {
-          field: "auction_time_start",
-          title: "Время начало",
-          value: "",
-          type: "auction_time",
-          valid: {
-            required: true,
-          },
-        },
-        {
-          field: "auction_time_end",
-          title: "Время завершение",
-          value: "",
-          type: "auction_time",
-          valid: {
-            required: true,
-          },
-        },
+        // Время торгов не редактируется в форме: сервер сохраняет прежнее
         {
           field: "images",
           title: "Изображение",
@@ -724,6 +688,8 @@ export default {
     order_list: {
       rows: [],
       count: 0,
+      counts: {},
+      summary: { volume: 0, members: 0 },
     },
     order_types: [],
     order_to_buy: {
@@ -735,11 +701,30 @@ export default {
       count: 0,
     },
     order_view: [],
+    // «Мои заявки»: список, счётчики и последний запрос (для обновления после действий)
+    my_orders: {
+      rows: [],
+      count: 0,
+      counts: {},
+      type_counts: {},
+      summary: { volume: 0, deals_done: 0 },
+      query: null,
+    },
   },
   mutations: {
+    SET_MY_ORDERS: (state, { data, query }) => {
+      state.my_orders.rows = data.rows || [];
+      state.my_orders.count = Number(data.count) || 0;
+      state.my_orders.counts = data.counts || {};
+      state.my_orders.type_counts = data.type_counts || {};
+      state.my_orders.summary = data.summary || { volume: 0, deals_done: 0 };
+      state.my_orders.query = query;
+    },
     SET_ALL_ORDER: (state, data) => {
-      state.order_list.rows = data.rows;
-      state.order_list.count = data.count;
+      state.order_list.rows = data.rows || [];
+      state.order_list.count = Number(data.count) || 0;
+      state.order_list.counts = data.counts || {};
+      state.order_list.summary = data.summary || { volume: 0, members: 0 };
     },
     SET_ORDER: (state, { data, type }) => {
       if (type == 1) {
@@ -760,15 +745,23 @@ export default {
     SET_IS_LOADING_TNVEDS: (state, data) => (state.isLoadingTnveds = data),
   },
   actions: {
-    MY_ORDER_LIST: async ({ commit }, order) => {
+    MY_ORDER_LIST: async ({ commit }, query) => {
+      // Допускаем старый вызов MY_ORDER_LIST(type)
+      if (typeof query !== "object") query = { type: query };
       try {
-        const { data } = await api.getMyOrderListPrivate(order);
-        commit("SET_ORDER", { data, type: order.type });
+        const { data } = await api.getMyOrderListPrivate(query);
+        commit("SET_MY_ORDERS", { data, query });
       } catch (error) {
         commit("message/ERROR_MESSAGE", error.response.data.error, {
           root: true,
         });
         // commit('SET_LOADING')
+      }
+    },
+    // Перезагрузить «Мои заявки» с последними фильтрами (после создания/правки/удаления)
+    REFRESH_MY_ORDERS: ({ state, dispatch }) => {
+      if (state.my_orders.query) {
+        return dispatch("MY_ORDER_LIST", state.my_orders.query);
       }
     },
     GET_OPTIONS: async ({ commit }, option) => {
@@ -806,7 +799,7 @@ export default {
         const { data } = await api.createOrderPrivate(order);
         commit("SET_IS_ADD_DIALOG");
         commit("message/SUCCESS_MESSAGE", data, { root: true });
-        dispatch("MY_ORDER_LIST", { type: data.rows.order_type });
+        dispatch("REFRESH_MY_ORDERS");
       } catch (error) {
         commit("message/ERROR_MESSAGE", error.response.data.error, {
           root: true,
@@ -842,7 +835,7 @@ export default {
     DELETE_ORDER: async ({ commit, dispatch }, order) => {
       try {
         const { data } = await api.deleteOrder(order.id);
-        dispatch("MY_ORDER_LIST", { type: order.type });
+        dispatch("REFRESH_MY_ORDERS");
         commit("message/SUCCESS_MESSAGE", data, { root: true });
       } catch (error) {
         commit("message/ERROR_MESSAGE", error.response.data.error, {
@@ -882,7 +875,7 @@ export default {
           id: order.order_id,
           isAuth: order.isAuth,
         });
-        dispatch("MY_ORDER_LIST", { type: order.order.type });
+        dispatch("REFRESH_MY_ORDERS");
         commit("SET_IS_EDIT_DIALOG");
         commit("message/SUCCESS_MESSAGE", data, { root: true });
       } catch (error) {
@@ -908,7 +901,7 @@ export default {
         const { data } = await api.copyOrder({ id: order.id });
         commit("message/SUCCESS_MESSAGE", data, { root: true });
 
-        dispatch("MY_ORDER_LIST", order);
+        dispatch("REFRESH_MY_ORDERS");
       } catch (error) {
         commit("message/ERROR_MESSAGE", error.response.data.error, {
           root: true,

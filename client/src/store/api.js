@@ -39,11 +39,15 @@ export default {
         "Content-Type": "multipart/form-data",
       },
     }),
-  getMyOrderListPrivate: ({ type, page, limit }) =>
-    api.get("/orders/private/type/", { params: { type, page, limit } }),
+  getMyOrderListPrivate: ({ type, page, limit, tab, search }) =>
+    api.get("/orders/private/type/", {
+      params: { type, page, limit, tab, search: search || undefined },
+    }),
   getOrderByIdPrivate: (id) => api.get("/orders/private/" + id),
-  getAllOrderListPrivate: ({ page, limit, type }) =>
-    api.get("/orders/private/", { params: { page, limit, type } }),
+  getAllOrderListPrivate: ({ page, limit, type, tab, search }) =>
+    api.get("/orders/private/", {
+      params: { page, limit, type, tab, search: search || undefined },
+    }),
   updateOrderStatusPrivate: (data) =>
     api.put("/orders/private/", {}, { params: data }),
   deleteOrder: (id) => api.delete("/orders/private/" + id),
@@ -96,6 +100,8 @@ export default {
   // dashboard api
   getTableRows: (table) => api.get("/dashboard/rows/" + table),
   getInProcessingOffers: () => api.get("/dashboard/offers"),
+  getDashboardOverview: () => api.get("/dashboard/overview"),
+  getPublicStats: () => api.get("/dashboard/public-stats"),
   // reports
   getDealReports: (data) => api.post("/reports/deals", data),
   getCommissionReport: (data) => api.post("/reports/commission-report", data),

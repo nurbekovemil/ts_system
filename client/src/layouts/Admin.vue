@@ -1,6 +1,6 @@
 <template>
   <v-app id="inspire">
-    <v-app-bar app color="#78C3CC" dark>
+    <v-app-bar app flat color="#78C3CC" dark>
       <v-app-bar-nav-icon @click="drawerHandler"></v-app-bar-nav-icon>
       <div class="text-xs-body-2 text-md-body-1">
         {{ this.$router.history.current.name }}
@@ -84,7 +84,7 @@
         </div>
       </template>
     </v-navigation-drawer>
-    <v-container>
+    <v-container fluid class="pa-6">
       <v-slide-x-transition mode="out-in">
         <router-view />
       </v-slide-x-transition>

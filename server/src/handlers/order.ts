@@ -113,12 +113,13 @@ class OrderHandlers {
           auction_date_end != "" && auction_date_end != "null"
             ? auction_date_end
             : "2000-01-01",
-          auction_time_start != "" && auction_time_start != "null"
+          // Время торгов в форме создания не задаётся — по умолчанию весь день
+          auction_time_start && auction_time_start != "null"
             ? auction_time_start
-            : "01:00:00",
-          auction_time_end != "" && auction_time_end != "null"
+            : "00:00:00",
+          auction_time_end && auction_time_end != "null"
             ? auction_time_end
-            : "01:00:00",
+            : "23:59:59",
           id,
         ]
       );
@@ -219,8 +220,9 @@ class OrderHandlers {
           is_auction = $24,
           auction_date_start = $25,
           auction_date_end = $26,
-          auction_time_start = $27,
-          auction_time_end = $28,
+          -- время торгов в форме не редактируется: если не передано, оставляем прежнее
+          auction_time_start = coalesce($27::time, auction_time_start, '00:00:00'),
+          auction_time_end = coalesce($28::time, auction_time_end, '23:59:59'),
           nds = $29
           where id = $30
 				`,
@@ -251,8 +253,12 @@ class OrderHandlers {
           is_auction,
           auction_date_start,
           auction_date_end,
-          auction_time_start,
-          auction_time_end,
+          auction_time_start && auction_time_start != "null"
+            ? auction_time_start
+            : null,
+          auction_time_end && auction_time_end != "null"
+            ? auction_time_end
+            : null,
           nds,
           order_id,
         ]
@@ -291,34 +297,99 @@ class OrderHandlers {
     }
   }
 
-  async getMyOrderList(type, limit, offset, user_id) {
+  async getMyOrderList(type, limit, offset, user_id, tab = "all", search = "") {
     const client = await this.db.connect();
     try {
+      const tabConditions = {
+        active: `o.status in (2, 8)`,
+        processing: `o.status = 1`,
+        suspended: `o.status = 7`,
+        closed: `o.status = 3`,
+        all: `true`,
+      };
+      const tabCondition = tabConditions[tab] || tabConditions.all;
+
+      // $1 — тип, $2 — пользователь, $3 — поиск по названию товара
+      const baseParams: any[] = [
+        type,
+        user_id,
+        search ? `%${String(search).trim()}%` : null,
+      ];
+      const baseWhere = `
+        o.order_type = $1 and o.user_id = $2
+        and ($3::text is null or o.title ilike $3)
+      `;
+
       const orders = await client.query(
         `
-            select 
-               o.id, 
-               o.title, 
-               o.status as status_id,
-               os.title as status,
-               os.color as status_color, 
-               to_char("created_at", 'DD.MM.YYYY') as created_at
-               from orders as o 
-               inner join order_status as os 
-               on os.id = o.status
-               where order_type = $1 and user_id = $2
-               order by created_at asc
-               limit $3 offset $4
-               `,
-        [type, user_id, limit, offset]
+         select
+            o.id,
+            o.title,
+            o.status as status_id,
+            os.title as status,
+            os.color as status_color,
+            to_char(o.created_at, 'DD.MM.YYYY') as created_at,
+            o.price,
+            o.amount,
+            o.cost,
+            oc.symbol,
+            w.title as weight_title
+         from orders as o
+            inner join order_status as os on os.id = o.status
+            left join order_currencies oc on oc.id = o.currency
+            left join order_weights w on w.id = o.weight
+         where ${baseWhere} and ${tabCondition}
+         order by o.created_at desc, o.id desc
+         limit $4 offset $5
+        `,
+        [...baseParams, limit, offset]
       );
-      const order_type_count = await client.query(
-        "select count(*) from orders where order_type = $1 and user_id = $2",
-        [type, user_id]
+
+      const { rows: stats } = await client.query(
+        `
+         select
+           count(*) filter (where ${tabConditions.active}) as active,
+           count(*) filter (where ${tabConditions.processing}) as processing,
+           count(*) filter (where ${tabConditions.suspended}) as suspended,
+           count(*) filter (where ${tabConditions.closed}) as closed,
+           count(*) as all,
+           count(*) filter (where ${tabCondition}) as count,
+           coalesce(sum(o.cost) filter (where ${tabCondition}), 0) as volume
+         from orders as o
+         where ${baseWhere}
+        `,
+        baseParams
       );
+
+      // Счётчики для переключателя «Продажа / Покупка» и число состоявшихся сделок
+      const { rows: extra } = await client.query(
+        `
+         select
+           (select count(*) from orders where user_id = $1 and order_type = 1) as sell,
+           (select count(*) from orders where user_id = $1 and order_type = 2) as buy,
+           (select count(distinct d.id)
+              from deals d
+              inner join orders o on o.id in (d.order_from, d.order_to)
+              where o.user_id = $1 and o.order_type = $2
+                and d.status in (2, 5, 6)) as deals_done
+        `,
+        [user_id, type]
+      );
+
+      const s = stats[0];
+      const e = extra[0];
       return {
         rows: orders.rows,
-        count: order_type_count.rows[0].count,
+        count: Number(s.count),
+        counts: {
+          active: Number(s.active),
+          processing: Number(s.processing),
+          suspended: Number(s.suspended),
+          closed: Number(s.closed),
+          all: Number(s.all),
+        },
+        type_counts: { 1: Number(e.sell), 2: Number(e.buy) },
+        summary: { volume: Number(s.volume), deals_done: Number(e.deals_done) },
       };
     } catch (error) {
       return error;
@@ -361,14 +432,15 @@ class OrderHandlers {
 											 ow.title as weight,
 											 ow.id as weight_id,
                        u.username,
+                       coalesce(u.info::json#>>'{0,items,1,value}', u.username) as company,
                        cu.title as currency,
                        cu.id as currency_id,
                        cu.symbol as currency_symbol,
                        jsonb_agg(distinct img.*) as images,
                        jsonb_agg(distinct o_cert.*) as certificate
-											 
+
 											 from orders as o
-				
+
 												inner join order_types as ot
 												on o.order_type = ot.id 
 												inner join order_status as os
@@ -479,16 +551,50 @@ class OrderHandlers {
     }
   }
 
-  async getAllOrderList(role, id, limit, offset, type) {
+  async getAllOrderList(role, id, limit, offset, type, tab = "active", search = "") {
     const client = await this.db.connect();
     this.updateTicketStatusIfTimeExpired();
     try {
-      let queryString = `
-         select 
+      const isAdmin = role == "ADMIN";
+      // Не-админ видит только активные заявки (как и раньше)
+      if (!isAdmin) tab = "active";
+
+      const inSession = `(
+        current_date between o.auction_date_start and o.auction_date_end
+        and now()::time(0) between o.auction_time_start and o.auction_time_end
+      )`;
+      const tabConditions = {
+        active: isAdmin
+          ? `o.status in (1, 2, 8) and ${inSession}`
+          : `o.status = 2 and ${inSession}`,
+        processing: `o.status = 1`,
+        suspended: `o.status = 7`,
+        closed: `o.status = 3`,
+        all: `true`,
+      };
+      const tabCondition = tabConditions[tab] || tabConditions.active;
+
+      // $1 — тип заявки, $2 — строка поиска (по товару, логину и названию организации)
+      const baseParams: any[] = [type, search ? `%${String(search).trim()}%` : null];
+      const baseWhere = `
+        o.order_type = $1
+        and ($2::text is null
+          or o.title ilike $2
+          or u.username ilike $2
+          or u.info::json#>>'{0,items,1,value}' ilike $2)
+      `;
+      const baseFrom = `
+        from orders as o
+        inner join users as u on o.user_id = u.id
+      `;
+
+      const { rows } = await client.query(
+        `
+         select
             o.id,
             o.title,
-            case when o.user_id = $1 then true else false end as own,
-            to_char("created_at", 'DD.MM.YYYY') as created_at,
+            case when o.user_id = $3 then true else false end as own,
+            to_char(o.created_at, 'DD.MM.YYYY') as created_at,
             o.status as status_code,
             o.price,
             o.amount,
@@ -499,51 +605,51 @@ class OrderHandlers {
             ot.title as order_type,
             oc.symbol,
             u.username,
+            coalesce(u.info::json#>>'{0,items,1,value}', u.username) as company,
             w.title as weight_title
-         from orders as o 
-            inner join order_status as os 
-            on os.id = o.status
-            inner join order_types as ot
-            on o.order_type = ot.id 
-            inner join order_currencies oc
-            on oc.id = o.currency
-            inner join users as u
-            on o.user_id = u.id
-            inner join order_weights as w
-            on o.weight = w.id
-         where ${
-           role == "ADMIN" ? " o.status in (1, 2, 8)" : "o.status = 2"
-         } and o.order_type = $4
-
-
-         and (case when (
-          current_date BETWEEN auction_date_start 
-          AND auction_date_end
-        ) 
-        and (
-          now() :: time(0) between auction_time_start 
-          and auction_time_end
-        ) then true else false end ) = true
-
-
+         ${baseFrom}
+            inner join order_status as os on os.id = o.status
+            inner join order_types as ot on o.order_type = ot.id
+            inner join order_currencies oc on oc.id = o.currency
+            inner join order_weights as w on o.weight = w.id
+         where ${baseWhere} and ${tabCondition}
          order by o.status = 1 desc, o.created_at desc
-         limit $2 offset $3
-         `;
-      const { rows } = await client.query(queryString, [
-        id,
-        limit,
-        offset,
-        type,
-      ]);
-      const order_count = await client.query(`
-         select count(*) from orders where ${
-           role == "ADMIN" ? " status = 1 or status = 2" : "status = 2"
-         }
-      `);
+         limit $4 offset $5
+        `,
+        [...baseParams, id, limit, offset]
+      );
+
+      const { rows: stats } = await client.query(
+        `
+         select
+           count(*) filter (where ${tabConditions.active}) as active,
+           count(*) filter (where ${tabConditions.processing}) as processing,
+           count(*) filter (where ${tabConditions.suspended}) as suspended,
+           count(*) filter (where ${tabConditions.closed}) as closed,
+           count(*) as all,
+           count(*) filter (where ${tabCondition}) as count,
+           coalesce(sum(o.cost) filter (where ${tabCondition}), 0) as volume,
+           count(distinct o.user_id) filter (where ${tabCondition}) as members
+         ${baseFrom}
+         where ${baseWhere}
+        `,
+        baseParams
+      );
+      const s = stats[0];
 
       return {
         rows,
-        count: order_count.rows[0].count,
+        count: Number(s.count),
+        counts: isAdmin
+          ? {
+              active: Number(s.active),
+              processing: Number(s.processing),
+              suspended: Number(s.suspended),
+              closed: Number(s.closed),
+              all: Number(s.all),
+            }
+          : { active: Number(s.count) },
+        summary: { volume: Number(s.volume), members: Number(s.members) },
       };
     } catch (error) {
       return error;
@@ -602,6 +708,8 @@ class OrderHandlers {
 				os.color as status_color,
 				ot.title as order_type,
         oc.symbol as currency_symbol,
+        ow.title as weight_title,
+        to_char(o.auction_date_end, 'DD.MM.YYYY') as auction_date_end,
 				jsonb_agg(img.*) as images
 				from orders as o 
 				inner join order_status as os 
@@ -609,6 +717,7 @@ class OrderHandlers {
 				inner join order_types as ot
 				on o.order_type = ot.id 
         inner join order_currencies oc on o.currency = oc.id
+        left join order_weights ow on ow.id = o.weight
 				left join path_images as img
 				on o.id = img.order_id
 				where o.status = 2 and o.order_type = $1
@@ -633,7 +742,8 @@ class OrderHandlers {
 				os.title,
 				os.color,
 				ot.title,
-        oc.symbol
+        oc.symbol,
+        ow.title
 				order by o.status = 1 desc, o.created_at desc
         limit $2
         `;
@@ -641,6 +751,19 @@ class OrderHandlers {
       return { rows };
     } catch (error) {
       return error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async getOrderOwnerStatus(order_id) {
+    const client = await this.db.connect();
+    try {
+      const { rows } = await client.query(
+        "select user_id, status from orders where id = $1",
+        [order_id]
+      );
+      return rows[0] || null;
     } finally {
       client.release();
     }

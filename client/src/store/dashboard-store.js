@@ -26,8 +26,10 @@ export default {
       // },
     },
     in_processing_offers: [],
+    overview: null,
   },
   mutations: {
+    SET_OVERVIEW: (state, data) => (state.overview = data),
     SET_TABLE_ROWS: (state, { table, data }) => {
       state.table_rows[table].count = data.count;
     },
@@ -43,6 +45,18 @@ export default {
         commit("message/ERROR_MESSAGE", error.response.data.error, {
           root: true,
         });
+      }
+    },
+    async GET_OVERVIEW({ commit }) {
+      try {
+        const { data } = await api.getDashboardOverview();
+        commit("SET_OVERVIEW", data);
+      } catch (error) {
+        commit(
+          "message/ERROR_MESSAGE",
+          error.response && error.response.data && error.response.data.error,
+          { root: true }
+        );
       }
     },
     async GET_IN_PROCESSING_OFFERS({ commit }) {

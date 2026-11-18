@@ -2,7 +2,7 @@
   <v-row>
     <template v-if="user.role == 'ADMIN'">
       <v-col cols="12" md="12">
-        <table-rows />
+        <overview />
       </v-col>
     </template>
     <template v-if="user.role == 'USER'">
@@ -13,12 +13,12 @@
   </v-row>
 </template>
 <script>
-import TableRows from "../../components/admin/Dashboard/TableRows.vue";
+import Overview from "../../components/admin/Dashboard/Overview.vue";
 import ProcessingOffers from "../../components/admin/Dashboard/ProcessingOffers.vue";
 import { mapState } from "vuex";
 export default {
   components: {
-    TableRows,
+    Overview,
     ProcessingOffers,
   },
   computed: {

@@ -1,207 +1,248 @@
-<template lang="">
-	<v-card class="mt-5">
-		<v-row>
-			<v-col cols="12" md="3">
-        <v-select
-          v-model="type"
-          :items="types"
-          menu-props="auto"
-          item-text="title"
-          item-value="type"
-          label="Тип заявки"
-          dense
-          outlined
-          hide-details
-        ></v-select>
-			</v-col>
-      <!-- <v-col cols="12" md="3">
-        <h3 class="ml-4">{{ type == 1 ? "Заявки на продажу" : "Заявки на покупку" }}</h3>
-      </v-col> -->
-		<v-col cols="12" md="12">
-		<v-simple-table>
-			<template v-slot:default>
-				<thead>
-					<tr class="d-none d-md-table-row">
-						<th class="text-left">
-							Название
-						</th>
-            <th class="text-left">
-							Тип заявки
-						</th>
+<template>
+  <v-card flat outlined>
+    <template v-if="isAdmin">
+      <v-tabs v-model="tab" class="reports-tabs">
+        <v-tab v-for="t in tabs" :key="t.value" :href="`#${t.value}`">
+          {{ t.label }}
+          <span class="rpt-tab-count">{{ counts[t.value] || 0 }}</span>
+        </v-tab>
+      </v-tabs>
+      <v-divider />
+    </template>
 
-							<th  v-if="user.role == 'ADMIN'">
-							Пользователь
-							</th>
-						<th class="text-left">
-							Статус
-						</th>
-						<th class="text-left">
-							Дата
-						</th>
-						<th class="text-left" width="30%">
-							Цена
-						</th>
-						<th class="text-left">
-							Количество
-						</th>
-						<th class="text-left" width="20%">
-							Стоимость
-						</th>
-						<th>
+    <div class="reports-pane">
+      <v-row class="rpt-filters" align="center">
+        <v-col cols="12" md="auto">
+          <v-btn-toggle v-model="type" mandatory class="rpt-toggle">
+            <v-btn :value="1">Продажа</v-btn>
+            <v-btn :value="2">Покупка</v-btn>
+          </v-btn-toggle>
+        </v-col>
+        <v-col cols="12" md="4">
+          <v-text-field
+            v-model="search"
+            placeholder="Товар или участник"
+            prepend-inner-icon="mdi-magnify"
+            outlined
+            dense
+            clearable
+            hide-details
+          ></v-text-field>
+        </v-col>
+      </v-row>
 
-						</th>
-					</tr>
-				</thead>
-				<tbody>
-          <template v-if="order_list.rows.length > 0">
-            <tr class="d-flex flex-wrap d-md-table-row my-2 py-3" style="width:100%;border: 1px solid #E1E5E8; border-radius:10px;" v-for="(order, i) of order_list.rows" :key="i">
-						<td style="flex: 0 1 100%;">
-							<v-btn
-								rounded
-								plain
-								small
-								color="primary"
-								@click="viewOrder(order.id)"
-                class="text-xs-caption"
-							>
-								{{ order.title }}
-							</v-btn>
-						</td>
-            <td :style="breakpoint == 'xs' && 'font-size: 10px;'">
-              {{order.order_type}}
-            </td>
-								<td v-if="user.role == 'ADMIN'">
-									<v-btn
-										rounded
-										plain
-										small
-										color="primary"
-										router
-										:to="`/dashboard/user/${order.user_id}`"
-									>
-										{{ order.username }}
-									</v-btn>
-								</td>
+      <v-row class="rpt-kpis">
+        <v-col v-for="k in kpis" :key="k.label" cols="12" sm="4">
+          <div class="rpt-kpi">
+            <div class="rpt-kpi__label">{{ k.label }}</div>
+            <div class="rpt-kpi__value">{{ k.value }}</div>
+          </div>
+        </v-col>
+      </v-row>
 
-						<td>
-							<v-chip small :color="order.status_color" text-color="white">
-									{{ order.status }}
-							</v-chip>
-						</td>
-						<td>{{ order.created_at }}</td>
-						<td>{{ validPrice(order.price) }} {{order.symbol}}</td>
-						<td >{{ order.amount }} / {{order.weight_title}}</td>
-						<td :style="breakpoint == 'xs' && 'font-size: 11px;'">{{ validPrice(order.cost) }} {{order.symbol}}</td>
-						<td v-if="user.role === 'ADMIN'">
-							<v-menu offset-y transition="slide-x-transition" bottom left>
-                  <template v-slot:activator="{ on, attrs }">
-                    <v-btn icon v-bind="attrs" v-on="on">
-                      <v-icon>mdi-dots-vertical</v-icon>
-                    </v-btn>
-                  </template>
-
-                  <v-list nav dense>
-                    <template v-if="order.status_code == 2">
-                      <v-hover v-slot="{ hover }">
-                        <v-list-item
-                          link
-                          dense
-                          @click="updateMyOrderStatus(order.id, 7)"
-                        >
-                          <v-list-item-icon>
-                            <v-icon :color="`${hover && 'cyan'}`"
-                              >mdi-clock-outline</v-icon
-                            >
-                          </v-list-item-icon>
-                          <v-list-item-title> Приостановить </v-list-item-title>
-                        </v-list-item>
-                      </v-hover>
+      <v-card class="rpt-card" outlined>
+        <v-simple-table class="rpt-table">
+          <template v-slot:default>
+            <thead>
+              <tr>
+                <th class="text-left">Товар</th>
+                <th v-if="isAdmin" class="text-left" width="18%">Участник</th>
+                <th class="text-left" width="13%">Статус</th>
+                <th class="text-left" width="9%">Дата</th>
+                <th class="text-right" width="11%">Цена</th>
+                <th class="text-right" width="11%">Количество</th>
+                <th class="text-right" width="14%">Стоимость</th>
+                <th v-if="isAdmin" width="48"></th>
+              </tr>
+            </thead>
+            <tbody v-if="order_list.rows.length > 0">
+              <tr v-for="order in order_list.rows" :key="order.id">
+                <td>
+                  <router-link
+                    class="rpt-link"
+                    :to="`/dashboard/order/${order.id}`"
+                    >{{ order.title }}</router-link
+                  >
+                </td>
+                <td v-if="isAdmin">
+                  <router-link
+                    class="rpt-link"
+                    :to="`/dashboard/user/${order.user_id}`"
+                    :title="order.username"
+                    >{{ order.company }}</router-link
+                  >
+                </td>
+                <td>
+                  <span :class="['rpt-status', `rpt-status--${order.status_code}`]">
+                    {{ order.status }}
+                  </span>
+                </td>
+                <td>{{ order.created_at }}</td>
+                <td class="text-right num">
+                  {{ validPrice(order.price) }} {{ order.symbol }}
+                </td>
+                <td class="text-right num">
+                  {{ formatAmount(order.amount) }} {{ order.weight_title }}
+                </td>
+                <td class="text-right num">
+                  {{ validPrice(order.cost) }} {{ order.symbol }}
+                </td>
+                <td v-if="isAdmin" class="px-1">
+                  <v-menu offset-y bottom left>
+                    <template v-slot:activator="{ on, attrs }">
+                      <v-btn icon small v-bind="attrs" v-on="on">
+                        <v-icon>mdi-dots-vertical</v-icon>
+                      </v-btn>
                     </template>
-                    <template v-if="order.status_code == 7">
-                      <v-hover v-slot="{ hover }">
-                        <v-list-item
-                          link
-                          dense
-                          @click="updateMyOrderStatus(order.id, 2)"
+                    <v-list nav dense>
+                      <v-list-item
+                        v-if="order.status_code == 2"
+                        @click="updateMyOrderStatus(order.id, 7)"
+                      >
+                        <v-list-item-icon>
+                          <v-icon>mdi-pause-circle-outline</v-icon>
+                        </v-list-item-icon>
+                        <v-list-item-title>Приостановить</v-list-item-title>
+                      </v-list-item>
+                      <v-list-item
+                        v-if="order.status_code == 7"
+                        @click="updateMyOrderStatus(order.id, 2)"
+                      >
+                        <v-list-item-icon>
+                          <v-icon>mdi-play-circle-outline</v-icon>
+                        </v-list-item-icon>
+                        <v-list-item-title>Открыть</v-list-item-title>
+                      </v-list-item>
+                      <v-list-item
+                        :disabled="order.status_code == 3"
+                        @click="askDelete(order)"
+                      >
+                        <v-list-item-icon>
+                          <v-icon color="red lighten-1">mdi-delete-outline</v-icon>
+                        </v-list-item-icon>
+                        <v-list-item-title class="red--text text--lighten-1"
+                          >Удалить</v-list-item-title
                         >
-                          <v-list-item-icon>
-                            <v-icon :color="`${hover && 'cyan'}`"
-                              >mdi-access-point</v-icon
-                            >
-                          </v-list-item-icon>
-                          <v-list-item-title> Открыть </v-list-item-title>
-                        </v-list-item>
-                      </v-hover>
-                    </template>
-										<template>
-											<v-hover v-slot="{ hover }" >
-												<v-list-item
-													:disabled="order.status_code == 3"
-													link
-													dense
-													@click="deleteOrder(order.id)"
-												>
-													<v-list-item-icon>
-														<v-icon :color="`${hover && 'red lighten-1'}`"
-															>mdi-delete</v-icon
-														>
-													</v-list-item-icon>
-													<v-list-item-title> Удалить </v-list-item-title>
-												</v-list-item>
-											</v-hover>
-										</template>
-                  </v-list>
-                </v-menu>
-						</td>
-					</tr>
+                      </v-list-item>
+                    </v-list>
+                  </v-menu>
+                </td>
+              </tr>
+            </tbody>
+            <tbody v-else>
+              <tr>
+                <td :colspan="isAdmin ? 8 : 6" class="rpt-empty">
+                  <v-icon large color="grey lighten-1">{{ empty.icon }}</v-icon>
+                  <div class="rpt-empty__title">{{ empty.title }}</div>
+                  <div v-if="empty.hint" class="rpt-empty__hint">
+                    {{ empty.hint }}
+                  </div>
+                </td>
+              </tr>
+            </tbody>
           </template>
-          <template v-else>
-              <tr>  
-            <td colspan="10" class="text-center py-2 text--disabled">
-                  Пусто!
-              </td>
-            </tr>
-          </template>
-				</tbody>
-			</template>
-		</v-simple-table>
-			</v-col>
-			<v-col cols="12" md="12">
+        </v-simple-table>
+      </v-card>
+
+      <div v-if="pageCount > 1" class="d-flex justify-center mt-6">
         <v-pagination
-          v-if="order_list.count > limit"
           v-model="page"
-          :length="order_count"
+          :length="pageCount"
+          :total-visible="7"
           color="#78C3CC"
-          app
         ></v-pagination>
-			</v-col>
-		</v-row>
-	</v-card>
+      </div>
+    </div>
+
+    <v-dialog v-model="deleteDialog" max-width="420">
+      <v-card>
+        <v-card-title class="text-h6">Удалить заявку?</v-card-title>
+        <v-card-text v-if="toDelete">
+          «{{ toDelete.title }}» будет удалена. Это действие нельзя отменить.
+        </v-card-text>
+        <v-card-actions class="px-6 pb-4">
+          <v-spacer />
+          <v-btn text @click="deleteDialog = false">Отмена</v-btn>
+          <v-btn color="red lighten-1" dark elevation="0" @click="confirmDelete"
+            >Удалить</v-btn
+          >
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+  </v-card>
 </template>
+
 <script>
 import { mapState, mapActions } from "vuex";
+
 export default {
   props: ["status"],
   data: () => ({
     type: 1,
-    types: [
-      { title: "Заявка на продажу", type: 1 },
-      { title: "Заявка на покупку", type: 2 },
+    tab: "active",
+    tabs: [
+      { value: "active", label: "Активные" },
+      { value: "processing", label: "На обработке" },
+      { value: "suspended", label: "Приостановленные" },
+      { value: "closed", label: "Закрытые" },
+      { value: "all", label: "Все" },
     ],
+    search: "",
+    searchTimer: null,
     page: 1,
     limit: 10,
+    deleteDialog: false,
+    toDelete: null,
   }),
   mounted() {
     this.getAllOrderList();
   },
+  beforeDestroy() {
+    clearTimeout(this.searchTimer);
+  },
   computed: {
     ...mapState("order", ["order_list"]),
     ...mapState("user", ["user", "isAuth"]),
-    order_count() {
-      return Math.ceil(this.order_list.count / this.limit);
+    isAdmin() {
+      return this.user && this.user.role === "ADMIN";
     },
-    breakpoint() {
-      return this.$vuetify.breakpoint.name;
+    counts() {
+      return this.order_list.counts || {};
+    },
+    pageCount() {
+      return Math.ceil((this.order_list.count || 0) / this.limit);
+    },
+    kpis() {
+      const s = this.order_list.summary || {};
+      return [
+        { label: "Заявок", value: this.formatInt(this.order_list.count) },
+        { label: "Объём, сом", value: this.validPrice(s.volume) },
+        { label: "Участников", value: this.formatInt(s.members) },
+      ];
+    },
+    empty() {
+      if (this.search) {
+        return {
+          icon: "mdi-magnify-close",
+          title: "Ничего не найдено",
+          hint: "Попробуйте изменить запрос",
+        };
+      }
+      if (this.tab === "processing") {
+        return {
+          icon: "mdi-check-all",
+          title: "Нет заявок на обработке",
+          hint: "Новые заявки появятся здесь, пока их не проверит администратор",
+        };
+      }
+      if (this.tab === "active") {
+        return {
+          icon: "mdi-clock-outline",
+          title: "Сейчас нет заявок в торговой сессии",
+          hint: "Здесь показываются заявки, по которым торги идут прямо сейчас",
+        };
+      }
+      return { icon: "mdi-file-document-outline", title: "Заявок нет" };
     },
   },
   methods: {
@@ -211,41 +252,65 @@ export default {
       "UPDATE_ORDER_STATUS",
     ]),
     validPrice(number) {
-      return new Intl.NumberFormat("ru", { style: "decimal" }).format(number);
+      return new Intl.NumberFormat("ru", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(Number(number) || 0);
+    },
+    formatAmount(number) {
+      return new Intl.NumberFormat("ru", {
+        maximumFractionDigits: 2,
+      }).format(Number(number) || 0);
+    },
+    formatInt(number) {
+      return new Intl.NumberFormat("ru").format(Number(number) || 0);
     },
     getAllOrderList() {
       this.ALL_ORDER_LIST({
         page: this.page,
         limit: this.limit,
         type: this.type,
+        tab: this.tab,
+        search: (this.search || "").trim(),
       });
     },
-    viewOrder(id) {
-      this.$router.push({ path: `/dashboard/order/${id}` });
+    // При смене фильтра возвращаемся на первую страницу
+    reload() {
+      if (this.page !== 1) this.page = 1; // watcher page сам загрузит список
+      else this.getAllOrderList();
     },
     async updateMyOrderStatus(order_id, status) {
       await this.UPDATE_ORDER_STATUS({ order_id, status, isAuth: this.isAuth });
       await this.getAllOrderList();
     },
-    async deleteOrder(id) {
+    askDelete(order) {
+      this.toDelete = order;
+      this.deleteDialog = true;
+    },
+    async confirmDelete() {
+      const id = this.toDelete && this.toDelete.id;
+      this.deleteDialog = false;
+      if (!id) return;
       await this.DELETE_ORDER({ id });
       await this.getAllOrderList();
     },
   },
   watch: {
-    page(v) {
-      this.ALL_ORDER_LIST({ page: v, limit: this.limit });
+    page() {
+      this.getAllOrderList();
     },
     type() {
-      this.getAllOrderList();
+      this.reload();
+    },
+    tab() {
+      this.reload();
+    },
+    search() {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = setTimeout(this.reload, 400);
     },
   },
 };
 </script>
-<style scoped>
-@media only screen and (max-width: 960px) {
-  td {
-    border: none !important;
-  }
-}
-</style>
+
+<style src="../../../assets/admin-ui.css"></style>

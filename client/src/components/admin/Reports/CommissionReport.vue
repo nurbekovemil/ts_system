@@ -1,46 +1,17 @@
 <template>
   <div>
-    <v-row class="mt-2 mx-2">
-      <v-col cols="12" md="2">
-        <v-text-field
-          v-model="date_from"
-          label="Период с"
-          type="date"
-          outlined
-          dense
-          hide-details
-        ></v-text-field>
-      </v-col>
-      <v-col cols="12" md="2">
-        <v-text-field
-          v-model="date_to"
-          label="По"
-          type="date"
-          outlined
-          dense
-          hide-details
-        ></v-text-field>
-      </v-col>
-      <v-col cols="12" md="8" class="d-flex align-center">
-        <v-spacer />
-        <v-btn
-          elevation="0"
-          color="#78C3CC"
-          class="mr-2"
-          dark
-          small
-          @click="getReportByDate"
-        >
-          <v-icon left>mdi-filter</v-icon>
-          Применить</v-btn
-        >
-        <v-btn elevation="0" color="#78C3CC" dark small @click="print">
-          <v-icon left>mdi-printer</v-icon>
-          Печать</v-btn
-        >
-      </v-col>
-    </v-row>
-    <v-card>
+    <report-toolbar
+      :date-from.sync="date_from"
+      :date-to.sync="date_to"
+      :period="period"
+      :periods="periods"
+      :kpis="kpis"
+      @update:period="onPeriodChange"
+      @apply="fetchReport"
+      @print="printReport('commission_report')"
+    />
+
+    <v-card class="rpt-card" outlined>
       <div id="commission_report">
         <div class="print-logo">
           <table class="tg" style="width: 100%">
@@ -71,54 +42,67 @@
             <tbody>
               <tr>
                 <td class="tg-0lax" colspan="4" style="border: none">
-                  Период с: {{ date_from }} по: {{ date_to }}
+                  Период с: {{ formatDate(date_from) }} по:
+                  {{ formatDate(date_to) }}
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
-        <v-simple-table class="table">
+        <v-simple-table class="table rpt-table">
           <template v-slot:default>
             <thead>
               <tr class="brdr">
                 <th class="text-left">Участник торгов</th>
-                <th class="text-left">Число сделок</th>
-                <th class="text-left">Объем сделок</th>
-                <th class="text-left">Сумма комиссионных</th>
+                <th class="text-right" width="14%">Число сделок</th>
+                <th class="text-right" width="20%">Объём сделок, сом</th>
+                <th class="text-right" width="20%">Комисс. сбор, сом</th>
+                <th class="text-right" width="12%">Доля сбора</th>
               </tr>
             </thead>
-            <tbody>
-              <template v-if="commission_reports.length > 0">
-                <tr
-                  v-for="report in commission_reports"
-                  :key="report.id"
-                  class="brdr"
-                >
-                  <td>{{ report.username }}</td>
-                  <td>{{ report.deal_count }}</td>
-                  <td>{{ validPrice(report.costs) }} сом</td>
-                  <td>{{ validPrice(report.precent) }} сом</td>
-                </tr>
-                <tr class="grey lighten-2">
-                  <td colspan="1">
-                    <b>Итого</b>
-                  </td>
-                  <td>
-                    <b>{{ dealResults("costs") }} сом </b>
-                  </td>
-                  <td>
-                    <b>{{ dealResults("precent") }} сом </b>
-                  </td>
-                  <td>
-                    <!-- <b>{{ dealResults("deal_count") }} </b> -->
-                  </td>
-                </tr>
-              </template>
-              <template v-else>
-                <td colspan="10" class="text-center py-2 text--disabled">
-                  Не найдено!
+            <tbody v-if="commission_reports.length > 0">
+              <tr
+                v-for="report in commission_reports"
+                :key="report.id || report.username"
+                class="brdr"
+              >
+                <td>{{ report.username }}</td>
+                <td class="text-right num">
+                  {{ formatInt(report.deal_count) }}
                 </td>
-              </template>
+                <td class="text-right num">{{ validPrice(report.costs) }}</td>
+                <td class="text-right num">
+                  {{ validPrice(report.precent) }}
+                </td>
+                <td class="text-right num text--secondary">
+                  {{ share(report.precent) }}
+                </td>
+              </tr>
+              <tr class="brdr rpt-total">
+                <td>
+                  Итого за период
+                  <span class="rpt-total__hint"
+                    >(каждая сделка учтена один раз)</span
+                  >
+                </td>
+                <td class="text-right num">
+                  {{ formatInt(summary.deals) }}
+                </td>
+                <td class="text-right num">
+                  {{ validPrice(summary.volume) }}
+                </td>
+                <td class="text-right num">
+                  {{ validPrice(summary.commission) }}
+                </td>
+                <td class="text-right num">100%</td>
+              </tr>
+            </tbody>
+            <tbody v-else>
+              <tr>
+                <td colspan="5" class="text-center py-4 text--disabled">
+                  За выбранный период сделок нет
+                </td>
+              </tr>
             </tbody>
           </template>
         </v-simple-table>
@@ -129,52 +113,51 @@
 
 <script>
 import { mapActions, mapState } from "vuex";
+import reportMixin from "./reportMixin";
+import ReportToolbar from "./ReportToolbar.vue";
+
 export default {
-  data: () => ({
-    date_from: "",
-    date_to: "",
-  }),
+  mixins: [reportMixin],
+  components: { ReportToolbar },
   methods: {
     ...mapActions("report", ["GET_COMMISSION_REPORT"]),
-    dealResults(field) {
-      let total = this.commission_reports.reduce(
-        (counter, deal) => (counter += parseFloat(deal[field])),
-        0
-      );
-      return this.validPrice(total.toFixed(2));
-    },
-    validPrice(number) {
-      return new Intl.NumberFormat("ru", { style: "decimal",  
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2, }).format(number);
-    },
-    getReportByDate() {
+    fetchReport() {
       this.GET_COMMISSION_REPORT({
         date_from: this.date_from,
         date_to: this.date_to,
       });
     },
-    async print() {
-      const cssOptions = {
-        styles: ["../../Print.css"],
-      };
-      await this.$htmlToPaper("commission_report", cssOptions);
+    share(value) {
+      const total = this.summary.commission;
+      if (!total) return "—";
+      return `${((Number(value) / total) * 100).toFixed(1).replace(".", ",")}%`;
     },
   },
   computed: {
     ...mapState("report", ["commission_reports"]),
-  },
-  mounted() {
-    this.GET_COMMISSION_REPORT({
-      date_from: this.date_from,
-      date_to: this.date_to,
-    });
+    summary() {
+      const rows = this.commission_reports || [];
+      const first = rows[0] || {};
+      return {
+        volume: Number(first.total_volume) || 0,
+        deals: Number(first.total_deals) || 0,
+        commission: this.sumBy(rows, "precent"),
+        members: rows.length,
+      };
+    },
+    kpis() {
+      const s = this.summary;
+      return [
+        { label: "Объём сделок, сом", value: this.validPrice(s.volume) },
+        {
+          label: "Комиссионный сбор, сом",
+          value: this.validPrice(s.commission),
+          hint: "с продавца и покупателя",
+        },
+        { label: "Сделок", value: this.formatInt(s.deals) },
+        { label: "Участников", value: this.formatInt(s.members) },
+      ];
+    },
   },
 };
 </script>
-
-<style>
-.print-logo {
-  display: none !important;
-}
-</style>

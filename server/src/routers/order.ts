@@ -102,12 +102,20 @@ async function updateOrderById(req) {
   return await this.orderHandlers.updateOrderById(order, id);
 }
 async function getMyOrderList(req) {
-  let { type, page, limit } = req.query;
+  let { type, page, limit, tab, search } = req.query;
   limit = limit || 10;
   page = page || 1;
+  type = type || 1;
   let offset: number = page * limit - limit;
   const { id } = req.user;
-  return await this.orderHandlers.getMyOrderList(type, limit, offset, id);
+  return await this.orderHandlers.getMyOrderList(
+    type,
+    limit,
+    offset,
+    id,
+    tab,
+    search
+  );
 }
 async function getOrderByIdPrivate(req, reply) {
   const order_id = req.params.id;
@@ -121,16 +129,19 @@ async function getOrderByIdPrivate(req, reply) {
 }
 async function getAllOrderList(req) {
   const { id, role } = req.user;
-  let { page, limit, type } = req.query;
+  let { page, limit, type, tab, search } = req.query;
   limit = limit || 10;
   page = page || 1;
+  type = type || 1;
   let offset: number = page * limit - limit;
   return await this.orderHandlers.getAllOrderList(
     role,
     id,
     limit,
     offset,
-    type
+    type,
+    tab,
+    search
   );
 }
 
@@ -144,9 +155,29 @@ async function getOptions(req) {
   const { option } = req.query;
   return await this.orderHandlers.getOptions(option);
 }
-async function updateOrderStatus(req) {
+// Какие смены статуса доступны не-админу (только для своих заявок):
+// открытая → приостановлена, отклонённая → повторно на обработку.
+// Открывать заявку (→ 2), принимать и отклонять может только админ.
+const USER_STATUS_TRANSITIONS = { 2: [7], 4: [1] };
+
+async function updateOrderStatus(req, reply) {
   try {
     const { order_id, status } = req.query;
+    const { id: user_id, role } = req.user;
+    if (role !== "ADMIN") {
+      const order = await this.orderHandlers.getOrderOwnerStatus(order_id);
+      const allowed = order && USER_STATUS_TRANSITIONS[order.status];
+      if (
+        !order ||
+        order.user_id != user_id ||
+        !allowed ||
+        !allowed.includes(Number(status))
+      ) {
+        return reply
+          .code(403)
+          .send({ error: "Это действие доступно только администратору" });
+      }
+    }
     const res = await this.orderHandlers.updateOrderStatus(order_id, status);
     return res;
   } catch (error) {
