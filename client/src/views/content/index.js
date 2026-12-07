@@ -18,3 +18,4 @@ export { default as AllTenders } from "./Tenders.vue";
 export { default as TenderContentView } from "./TenderContentView.vue";
 export { default as ShowcaseHomeList } from "./Showcase.vue";
 export { default as ShowcaseHomeView } from "./ShowcaseView.vue";
+export { default as ChangePassword } from "./ChangePassword.vue";

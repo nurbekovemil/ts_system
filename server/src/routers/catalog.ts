@@ -1,6 +1,6 @@
 import { FastifyInstance } from "fastify";
 
-import { verifyUserAuth } from "../hooks/user-auth";
+import { verifyUserAuth, verifyAdmin } from "../hooks/user-auth";
 
 const catalogRouters = async (app: FastifyInstance) => {
   app.get("/", getTnvedCategories);
@@ -8,10 +8,10 @@ const catalogRouters = async (app: FastifyInstance) => {
   app.get("/categories/:id", getCategoryOrders);
   app.post("/latestorders", latestorders);
   app.get("/order_tnved", getOrderTnved);
-  app.get("/table", getCatalogByTable);
-  app.put("/table", updateCatalogItem);
-  app.post("/table", createCatalogItem);
-  app.delete("/table", deleteCatalogItem);
+  app.get("/table", { preHandler: [verifyUserAuth] }, getCatalogByTable);
+  app.put("/table", { preHandler: [verifyAdmin] }, updateCatalogItem);
+  app.post("/table", { preHandler: [verifyAdmin] }, createCatalogItem);
+  app.delete("/table", { preHandler: [verifyAdmin] }, deleteCatalogItem);
 };
 
 async function getTnvedCategories(req) {

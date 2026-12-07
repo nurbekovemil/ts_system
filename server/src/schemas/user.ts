@@ -31,10 +31,42 @@ export const userBodyRequestLoginSchema = {
             count: {
               type: "string",
             },
+            password_expired: {
+              type: "boolean",
+            },
           },
         },
         menus: {
           type: "array",
+        },
+        token: {
+          type: "string",
+        },
+      },
+    },
+  },
+};
+
+export const userChangePasswordSchema = {
+  body: {
+    type: "object",
+    required: ["old_password", "new_password"],
+    properties: {
+      old_password: {
+        type: "string",
+      },
+      new_password: {
+        type: "string",
+      },
+    },
+    additionalProperties: false,
+  },
+  response: {
+    200: {
+      type: "object",
+      properties: {
+        message: {
+          type: "string",
         },
         token: {
           type: "string",

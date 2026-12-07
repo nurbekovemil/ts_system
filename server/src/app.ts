@@ -55,6 +55,11 @@ import ShowcaseHandlers from "./handlers/showcase";
 import notificationRouters from "./routers/notification";
 import NotificationHandlers from "./handlers/notification";
 
+// audit log (журнал действий)
+import auditRouters from "./routers/audit";
+import AuditHandlers from "./handlers/audit";
+import { auditOnSend, buildAuditOnResponse } from "./hooks/audit";
+
 const appInstance = (app, opt, done) => {
   const storage = multer.diskStorage({
     destination: (req, file, cb) => {
@@ -111,7 +116,13 @@ const appInstance = (app, opt, done) => {
     new ExchangePassportHandlers(app.pg)
   );
   app.decorate("notificationHandlers", new NotificationHandlers(app.pg));
-  done();
+  app.decorate("auditHandlers", new AuditHandlers(app.pg));
+  // колонки для смены пароля/блокировок, таблица журнала действий и пункт меню
+  app.userHandlers
+    .ensurePasswordSchema()
+    .then(() => app.auditHandlers.ensureSchema())
+    .then(() => done())
+    .catch((err) => done(err));
 };
 
 const buildApp = (opt: FastifyServerOptions) => {
@@ -150,6 +161,9 @@ const buildApp = (opt: FastifyServerOptions) => {
     },
   });
   app.register(fp(appInstance));
+  // журнал действий: все изменяющие запросы и важные GET
+  app.addHook("onSend", auditOnSend);
+  app.addHook("onResponse", buildAuditOnResponse(app));
   app.register(userRouters, {
     prefix: "/users",
   });
@@ -191,6 +205,9 @@ const buildApp = (opt: FastifyServerOptions) => {
   });
   app.register(notificationRouters, {
     prefix: "/notifications",
+  });
+  app.register(auditRouters, {
+    prefix: "/audit",
   });
 
   app.register(fastifyStatic, {

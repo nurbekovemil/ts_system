@@ -13,13 +13,13 @@ const exchangePassportRouters = async (app) => {
     },
     uploadExchangePassportFiles
   );
-  app.delete("/:id", {}, deleteExchangePassportFileById);
+  app.delete("/:id", { preHandler: [verifyUserAuth] }, deleteExchangePassportFileById);
 
-  app.post("/regpay", {}, createRegPayments);
-  app.get("/regpay/:id", {}, getPassportRegPays);
-  app.get("/regpay/all", {}, getRegPayAllList);
-  app.put("/regpay/:id", {}, updateRegPayById);
-  app.delete("/regpay/:id", {}, deleteRegPayById);
+  app.post("/regpay", { preHandler: [verifyUserAuth] }, createRegPayments);
+  app.get("/regpay/:id", { preHandler: [verifyUserAuth] }, getPassportRegPays);
+  app.get("/regpay/all", { preHandler: [verifyUserAuth] }, getRegPayAllList);
+  app.put("/regpay/:id", { preHandler: [verifyUserAuth] }, updateRegPayById);
+  app.delete("/regpay/:id", { preHandler: [verifyUserAuth] }, deleteRegPayById);
 };
 
 async function createExchangePassport(req) {

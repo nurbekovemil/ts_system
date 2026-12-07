@@ -1,4 +1,4 @@
-import { verifyUserAuth } from "../hooks/user-auth";
+import { verifyUserAuth, verifyAdmin } from "../hooks/user-auth";
 
 const blogRouters = async (app) => {
   app.post(
@@ -10,7 +10,7 @@ const blogRouters = async (app) => {
   );
   app.get("/:id", getBlogById);
   app.get("/", getBlogList);
-  app.delete("/:id", deleteBlogById);
+  app.delete("/:id", { preHandler: [verifyAdmin] }, deleteBlogById);
 };
 
 async function createBlog(req) {

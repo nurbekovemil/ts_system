@@ -28,3 +28,4 @@ export { default as RegReportView } from "./RegReportView.vue";
 export { default as ShowcaseList } from "./ShowcaseList.vue";
 export { default as ShowcaseView } from "./ShowcaseView.vue";
 export { default as Notification } from "./Notification.vue";
+export { default as AuditLog } from "./AuditLog.vue";

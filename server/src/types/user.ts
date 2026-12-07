@@ -45,6 +45,8 @@ declare module "fastify-jwt" {
   interface FastifyJWT {
     payload: {
       id: number;
+      role?: string;
+      password_expired?: boolean;
     };
   }
 }

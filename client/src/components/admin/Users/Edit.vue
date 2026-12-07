@@ -16,7 +16,7 @@
             <v-col
               cols="12"
               md="4"
-              v-for="item in field.items"
+              v-for="item in field.items.filter((i) => i.field != 'password')"
               :key="item.field"
               class="px-2"
             >
@@ -24,12 +24,8 @@
                 <v-text-field
                   v-model="item.value"
                   :label="item.title"
-                  value="uguguyx"
-                  :rules="
-                    item.field == 'login' || item.field == 'password'
-                      ? [rules.isEmpty]
-                      : []
-                  "
+                  :rules="item.field == 'login' ? [rules.isEmpty] : []"
+                  :disabled="item.field == 'login' && user.role != 'ADMIN'"
                   outlined
                   dense
                 ></v-text-field>
@@ -109,6 +105,7 @@ export default {
       this.TOGGLE_EDIT_DIALOG();
     },
     updateUserData() {
+      this.valid = true;
       let updateData = {
         id: this.user_view.id,
         info: null,
@@ -126,10 +123,8 @@ export default {
                   if (field == "login" || field == "password") {
                     updateData[field] = value;
                   }
-                  if (
-                    (field == "login" && value.trim() == "") ||
-                    (field == "password" && value.trim() == "")
-                  ) {
+                  // пароль здесь не редактируется (только «Сбросить пароль»)
+                  if (field == "login" && (value || "").trim() == "") {
                     this.valid = false;
                   }
                   return {

@@ -33,6 +33,7 @@ import {
   ShowcaseList,
   ShowcaseView,
   Notification,
+  AuditLog,
 } from "../views/admin";
 
 // content pages
@@ -57,6 +58,7 @@ import {
   TenderContentView,
   ShowcaseHomeList,
   ShowcaseHomeView,
+  ChangePassword,
 } from "../views/content";
 
 // layouts
@@ -141,6 +143,14 @@ const routes = [
         component: Login,
         meta: {
           isAuth: false,
+        },
+      },
+      {
+        path: "/change-password",
+        name: "Смена пароля",
+        component: ChangePassword,
+        meta: {
+          isAuth: true,
         },
       },
       {
@@ -361,6 +371,11 @@ const routes = [
         name: "Уведомления",
         component: Notification,
       },
+      {
+        path: "/dashboard/audit",
+        name: "Журнал действий",
+        component: AuditLog,
+      },
     ],
   },
 ];
@@ -384,6 +399,16 @@ router.beforeEach((to, from, next) => {
     !store.state.user.isAuth
   ) {
     next("/login");
+    return;
+  }
+  // пароль просрочен (смена раз в месяц) — пускаем только на страницу смены пароля
+  if (
+    store.state.user.isAuth &&
+    store.state.user.user.password_expired &&
+    to.path != "/change-password" &&
+    (to.path == "/login" || to.matched.some((record) => record.meta.isAuth))
+  ) {
+    next("/change-password");
     return;
   }
   if (to.path == "/login" && store.state.user.isAuth) {

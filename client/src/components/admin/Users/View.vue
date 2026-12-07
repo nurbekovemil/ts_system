@@ -137,7 +137,7 @@
                         <v-col
                           cols="12"
                           md="4"
-                          v-for="field in item.items"
+                          v-for="field in item.items.filter((f) => f.field != 'password')"
                           :key="field.field"
                         >
                           <div class="d-flex flex-column">
@@ -163,7 +163,7 @@
                         <v-col
                           cols="12"
                           md="4"
-                          v-for="field in item.items"
+                          v-for="field in item.items.filter((f) => f.field != 'password')"
                           :key="field.field"
                         >
                           <div class="d-flex flex-column">
@@ -226,6 +226,17 @@
                       >
                     </template>
                     <template v-if="user.username != user_view.username">
+                      <v-btn
+                        v-if="user_view.username"
+                        small
+                        text
+                        color="deep-purple"
+                        class="mr-2"
+                        @click="resetDialog = true"
+                      >
+                        <v-icon left> mdi-lock-reset </v-icon>
+                        Сбросить пароль
+                      </v-btn>
                       <template v-if="user_view.status == 2">
                         <v-btn
                           small
@@ -261,6 +272,81 @@
     </v-row>
     <confirm />
     <transaction />
+
+    <!-- подтверждение сброса пароля -->
+    <v-dialog v-model="resetDialog" max-width="440" persistent>
+      <v-card>
+        <v-card-title class="text-h6">Сбросить пароль?</v-card-title>
+        <v-card-text>
+          Для пользователя <b>{{ user_view.username }}</b> будет создан
+          временный пароль. Текущий пароль перестанет действовать. При входе
+          пользователь будет обязан задать новый пароль.
+          <v-text-field
+            v-model="adminPassword"
+            class="mt-4"
+            label="Ваш пароль (администратора)"
+            type="password"
+            prepend-inner-icon="mdi-shield-lock"
+            autocomplete="current-password"
+            outlined
+            dense
+            hide-details
+            @keyup.enter="resetPassword"
+          />
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn text small @click="cancelReset">Отмена</v-btn>
+          <v-btn
+            small
+            color="deep-purple"
+            :dark="!!adminPassword"
+            :disabled="!adminPassword"
+            :loading="resetLoading"
+            @click="resetPassword"
+          >
+            Сбросить
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- временный пароль показывается один раз -->
+    <v-dialog v-model="tempDialog" max-width="460" persistent>
+      <v-card v-if="tempResult">
+        <v-card-title class="text-h6">Временный пароль</v-card-title>
+        <v-card-text>
+          <v-alert type="warning" dense text class="text-body-2">
+            Пароль показывается только один раз. Передайте его пользователю
+            лично или по защищённому каналу.
+          </v-alert>
+          <div class="mb-2">
+            Логин: <b>{{ tempResult.username }}</b>
+          </div>
+          <v-text-field
+            :value="tempResult.temp_password"
+            label="Временный пароль"
+            readonly
+            outlined
+            dense
+            class="temp-password"
+            append-icon="mdi-content-copy"
+            @click:append="copyTempPassword"
+            hide-details
+          />
+          <div class="text-caption grey--text mt-2">
+            Действует до {{ tempResult.expires_at }}. После входа пользователь
+            сразу задаст свой пароль.
+          </div>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn small color="#78C3CC" dark @click="closeTempDialog">
+            Готово
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </v-container>
 </template>
 
@@ -272,6 +358,11 @@ import Confirm from "./Confirm.vue";
 export default {
   data: () => ({
     panel: [0],
+    resetDialog: false,
+    resetLoading: false,
+    adminPassword: "",
+    tempDialog: false,
+    tempResult: null,
   }),
   components: {
     Confirm,
@@ -281,7 +372,41 @@ export default {
     ...mapState("user", ["user_view", "user", "isUserStatus"]),
   },
   methods: {
-    ...mapActions("user", ["UPDATE_USER_STATUS", ""]),
+    ...mapActions("user", ["UPDATE_USER_STATUS", "RESET_USER_PASSWORD"]),
+    async resetPassword() {
+      if (!this.adminPassword || this.resetLoading) return;
+      this.resetLoading = true;
+      const result = await this.RESET_USER_PASSWORD({
+        id: this.user_view.id,
+        admin_password: this.adminPassword,
+      });
+      this.resetLoading = false;
+      this.adminPassword = "";
+      if (result) {
+        this.resetDialog = false;
+        this.tempResult = result;
+        this.tempDialog = true;
+      }
+    },
+    cancelReset() {
+      this.adminPassword = "";
+      this.resetDialog = false;
+    },
+    async copyTempPassword() {
+      try {
+        await navigator.clipboard.writeText(this.tempResult.temp_password);
+        this.$store.commit("message/SUCCESS_MESSAGE", {
+          message: "Пароль скопирован",
+        });
+      } catch (e) {
+        // буфер обмена недоступен — пароль можно выделить вручную
+      }
+    },
+    closeTempDialog() {
+      // после закрытия пароль больше нигде не хранится
+      this.tempDialog = false;
+      this.tempResult = null;
+    },
     ...mapMutations("user", [
       "TOGGLE_EDIT_DIALOG",
       "TOGGLE_IS_USER_STATUS_DIALOG",
@@ -306,4 +431,9 @@ export default {
 };
 </script>
 <style>
+.temp-password input {
+  font-family: monospace;
+  font-size: 1.2rem;
+  letter-spacing: 0.08em;
+}
 </style>

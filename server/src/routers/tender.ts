@@ -23,7 +23,7 @@ const tenderRouters = async (app) => {
   );
   app.get("/public/all", {}, getTenderPublicAllList);
   app.put("/", { preHandler: [verifyUserAuth] }, updateTenderStatus);
-  app.delete("/:id", deleteTender);
+  app.delete("/:id", { preHandler: [verifyUserAuth] }, deleteTender);
 };
 
 async function createTender(req) {

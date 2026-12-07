@@ -1,4 +1,4 @@
-import { verifyUserAuth } from "../hooks/user-auth";
+import { verifyUserAuth, verifyAdmin } from "../hooks/user-auth";
 
 const showcaseRouters = async (app) => {
   app.post(
@@ -10,8 +10,8 @@ const showcaseRouters = async (app) => {
   );
   app.get("/:id", getProdById);
   app.get("/", getProdList);
-  app.delete("/:id", deleteProdById);
-  app.put("/image/:id", deleteProdImage);
+  app.delete("/:id", { preHandler: [verifyAdmin] }, deleteProdById);
+  app.put("/image/:id", { preHandler: [verifyAdmin] }, deleteProdImage);
 };
 
 async function createProd(req) {

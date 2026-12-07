@@ -57,6 +57,9 @@ export default {
     SET_IS_AUTH: (state, data) => {
       state.isAuth = data;
     },
+    SET_PASSWORD_EXPIRED: (state, value) => {
+      state.user = { ...state.user, password_expired: value };
+    },
     LOG_OUT: (state) => {
       state.user = {};
     },
@@ -87,7 +90,9 @@ export default {
         localStorage.setItem("token", data.token);
         commit("SET_IS_AUTH", true);
         commit("SET_USER", data);
-        router.push("/dashboard");
+        router.push(
+          data.user.password_expired ? "/change-password" : "/dashboard"
+        );
       } catch (error) {
         localStorage.removeItem("token");
         commit("SET_IS_AUTH", false);
@@ -102,6 +107,11 @@ export default {
           const { data } = await api.userGetMe();
           commit("SET_IS_AUTH", true);
           commit("SET_USER", data);
+          if (data.user.password_expired) {
+            router.history.current.path != "/change-password" &&
+              router.push("/change-password");
+            return;
+          }
           router.history._startLocation != router.history.current.path &&
             router.push(router.history._startLocation);
         }
@@ -137,6 +147,34 @@ export default {
         commit("message/ERROR_MESSAGE", error.response.data.error, {
           root: true,
         });
+      }
+    },
+    // возвращает { username, temp_password, expires_at } или null при ошибке
+    async RESET_USER_PASSWORD({ commit, dispatch }, { id, admin_password }) {
+      try {
+        const { data } = await api.resetUserPassword(id, admin_password);
+        dispatch("GET_USER_BY_ID", id);
+        return data;
+      } catch (error) {
+        commit("message/ERROR_MESSAGE", error.response.data.error, {
+          root: true,
+        });
+        return null;
+      }
+    },
+    async CHANGE_PASSWORD({ commit }, passwords) {
+      try {
+        const { data } = await api.changePassword(passwords);
+        localStorage.setItem("token", data.token);
+        commit("SET_PASSWORD_EXPIRED", false);
+        commit("message/SUCCESS_MESSAGE", data, { root: true });
+        router.push("/dashboard");
+        return true;
+      } catch (error) {
+        commit("message/ERROR_MESSAGE", error.response.data.error, {
+          root: true,
+        });
+        return false;
       }
     },
     LOGOUT({ commit }) {

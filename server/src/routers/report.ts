@@ -1,9 +1,9 @@
-import { verifyUserAuth } from "../hooks/user-auth";
+import { verifyUserAuth, verifyAdmin } from "../hooks/user-auth";
 
 const dealRouters = async (app) => {
   app.post("/deals", { preHandler: [verifyUserAuth] }, getDealReports);
-  app.post("/commission-report", {}, getCommissionReport);
-  app.post("/commission-report-detail", {}, getCommissionReportDetail);
+  app.post("/commission-report", { preHandler: [verifyAdmin] }, getCommissionReport);
+  app.post("/commission-report-detail", { preHandler: [verifyAdmin] }, getCommissionReportDetail);
 };
 
 async function getDealReports(req) {

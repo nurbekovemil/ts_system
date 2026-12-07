@@ -32,6 +32,12 @@ export default {
   updateUserStatus: (data) => api.put("/users/status", {}, { params: data }),
   getProfile: () => api.get("/users/profile"),
   updateUserData: (data) => api.put("/users/user", data),
+  changePassword: (data) => api.put("/users/change-password", data),
+  // журнал действий (только администратор)
+  getAuditLog: (params) => api.get("/audit/", { params }),
+  getAuditUsers: () => api.get("/audit/users"),
+  resetUserPassword: (id, admin_password) =>
+    api.post(`/users/${id}/reset-password`, { admin_password }),
   // order api private routes
   createOrderPrivate: (data) =>
     api.post("/orders/private/", data, {
