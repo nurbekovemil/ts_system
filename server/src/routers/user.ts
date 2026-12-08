@@ -104,38 +104,9 @@ const userRouters = async (app: FastifyInstance) => {
 };
 //////Для ревью
 
-// Защита от перебора с одного адреса по многим учёткам: после 30 неудачных
-// попыток с одного IP вход с него закрыт на 15 минут.
-// Блокировка самой учётки (5 попыток) хранится в БД — см. UserHandlers.userLogin.
-const LOGIN_MAX_ATTEMPTS = 30;
-const LOGIN_LOCK_MS = 15 * 60 * 1000;
-const loginAttempts = new Map<string, { count: number; first: number }>();
-
-async function userLogin(req: userBodyReguest, reply): Promise<userLoginResponse> {
+async function userLogin(req: userBodyReguest): Promise<userLoginResponse> {
   const { username, password } = req.body;
-  const key = req.ip;
-  const now = Date.now();
-  const attempt = loginAttempts.get(key);
-  if (attempt && now - attempt.first > LOGIN_LOCK_MS) {
-    loginAttempts.delete(key);
-  } else if (attempt && attempt.count >= LOGIN_MAX_ATTEMPTS) {
-    const minutes = Math.ceil((LOGIN_LOCK_MS - (now - attempt.first)) / 60000);
-    return reply.status(429).send({
-      error: {
-        message: `Слишком много неудачных попыток входа. Повторите через ${minutes} мин.`,
-        code: "TOO_MANY_ATTEMPTS",
-      },
-    });
-  }
-  const result = await this.userHandlers.userLogin(username, password);
-  if (result instanceof Error) {
-    const a = loginAttempts.get(key) || { count: 0, first: now };
-    a.count += 1;
-    loginAttempts.set(key, a);
-  } else {
-    loginAttempts.delete(key);
-  }
-  return result;
+  return await this.userHandlers.userLogin(username, password);
 }
 
 async function userCreate(req: userBodyReguest): Promise<userMessageResponse> {
